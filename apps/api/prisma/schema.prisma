@@ -1,0 +1,488 @@
+// BarberOS - esquema multiempresa.
+// Regla central: toda tabla de negocio lleva barberiaId indexado.
+// Restricciones que Prisma no expresa (exclusión de solapamiento de citas,
+// una sola caja abierta por barbería) viven en la migración SQL inicial.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = []
+}
+
+datasource db {
+  provider = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  OWNER
+  BARBER
+  CLIENT
+}
+
+enum Plan {
+  BASICO
+  PRO
+}
+
+enum EstadoSuscripcion {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+}
+
+enum CitaStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum CitaSource {
+  PUBLIC
+  ADMIN
+}
+
+enum VentaKind {
+  SALE
+  REVERSAL
+}
+
+enum VentaStatus {
+  PAID
+  VOIDED
+}
+
+enum ItemType {
+  SERVICE
+  PRODUCT
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+}
+
+enum CajaStatus {
+  OPEN
+  CLOSED
+}
+
+enum MovimientoType {
+  INCOME
+  EXPENSE
+}
+
+enum MovimientoSource {
+  SALE
+  VOID
+  EXPENSE
+  MANUAL
+}
+
+enum CommissionType {
+  PERCENT
+  FIXED
+  MIXED
+}
+
+enum ComisionStatus {
+  PENDING
+  PAID
+  VOIDED
+}
+
+model Barberia {
+  id                String            @id @default(cuid())
+  name              String
+  slug              String            @unique
+  phone             String?
+  email             String?
+  address           String?
+  description       String?
+  timezone          String            @default("America/Tegucigalpa")
+  currency          String            @default("HNL")
+  /// Horas mínimas de anticipación para cancelar o reprogramar.
+  cancellationHours Int               @default(2)
+  /// Horario general: [{ weekday: 0-6, openMin, closeMin }] (minutos desde medianoche).
+  openingHours      Json              @default("[]")
+  plan              Plan              @default(BASICO)
+  estadoSuscripcion EstadoSuscripcion @default(TRIAL)
+  trialEndsAt       DateTime?
+  /// Correlativo de ventas por barbería.
+  ventaSeq          Int               @default(0)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  membresias     Membresia[]
+  servicios      Servicio[]
+  productos      Producto[]
+  horarios       HorarioBarbero[]
+  clientes       Cliente[]
+  citas          Cita[]
+  ventas         Venta[]
+  ventaItems     VentaItem[]
+  pagos          Pago[]
+  cajas          Caja[]
+  movimientos    MovimientoCaja[]
+  gastos         Gasto[]
+  reglasComision ReglaComision[]
+  comisiones     Comision[]
+}
+
+model Usuario {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  phone        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  membresias    Membresia[]
+  refreshTokens RefreshToken[]
+}
+
+/// Vínculo usuario-barbería con su rol. Un barbero ES una membresía con rol BARBER.
+model Membresia {
+  id          String    @id @default(cuid())
+  barberiaId  String
+  usuarioId   String
+  role        Role
+  active      Boolean   @default(true)
+  displayName String?
+  bio         String?
+  photoUrl    String?
+  createdAt   DateTime  @default(now())
+  deletedAt   DateTime?
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  usuario  Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  horarios       HorarioBarbero[]
+  citas          Cita[]
+  ventas         Venta[]          @relation("VentaBarber")
+  ventaItems     VentaItem[]
+  reglasComision ReglaComision[]
+  comisiones     Comision[]
+
+  @@unique([usuarioId, barberiaId])
+  @@index([barberiaId])
+}
+
+model Servicio {
+  id          String    @id @default(cuid())
+  barberiaId  String
+  name        String
+  description String?
+  durationMin Int
+  price       Decimal   @db.Decimal(10, 2)
+  active      Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  barberia       Barberia        @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  citas          Cita[]
+  ventaItems     VentaItem[]
+  reglasComision ReglaComision[]
+
+  @@index([barberiaId])
+}
+
+model Producto {
+  id         String    @id @default(cuid())
+  barberiaId String
+  name       String
+  sku        String?
+  price      Decimal   @db.Decimal(10, 2)
+  cost       Decimal?  @db.Decimal(10, 2)
+  stock      Int       @default(0)
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  barberia   Barberia    @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  ventaItems VentaItem[]
+
+  @@index([barberiaId])
+}
+
+/// Horario semanal de un barbero, una fila por día. Minutos desde medianoche, hora local.
+model HorarioBarbero {
+  id            String @id @default(cuid())
+  barberiaId    String
+  barberId      String
+  weekday       Int // 0 = domingo ... 6 = sábado
+  startMin      Int
+  endMin        Int
+  breakStartMin Int?
+  breakEndMin   Int?
+
+  barberia Barberia  @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barber   Membresia @relation(fields: [barberId], references: [id], onDelete: Cascade)
+
+  @@unique([barberId, weekday])
+  @@index([barberiaId])
+}
+
+model Cliente {
+  id         String    @id @default(cuid())
+  barberiaId String
+  name       String
+  phone      String?
+  email      String?
+  notes      String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  citas    Cita[]
+  ventas   Venta[]
+
+  @@index([barberiaId])
+  @@index([barberiaId, phone])
+  @@index([barberiaId, email])
+}
+
+model Cita {
+  id                 String     @id @default(cuid())
+  barberiaId         String
+  clienteId          String
+  barberId           String
+  servicioId         String
+  startsAt           DateTime
+  endsAt             DateTime
+  status             CitaStatus @default(CONFIRMED)
+  source             CitaSource @default(ADMIN)
+  /// Copias de lo aplicado al reservar: el catálogo puede cambiar después.
+  serviceNameApplied String
+  priceApplied       Decimal    @db.Decimal(10, 2)
+  durationApplied    Int
+  notes              String?
+  cancelledAt        DateTime?
+  cancelReason       String?
+  /// Incrementa cada vez que se envía un enlace; invalida enlaces anteriores.
+  linkVersion        Int        @default(0)
+  reminderSentAt     DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  barberia Barberia  @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  cliente  Cliente   @relation(fields: [clienteId], references: [id])
+  barber   Membresia @relation(fields: [barberId], references: [id])
+  servicio Servicio  @relation(fields: [servicioId], references: [id])
+  venta    Venta?
+
+  @@index([barberiaId, startsAt])
+  @@index([barberId, startsAt])
+}
+
+model Venta {
+  id           String      @id @default(cuid())
+  barberiaId   String
+  number       Int
+  kind         VentaKind   @default(SALE)
+  status       VentaStatus @default(PAID)
+  citaId       String?     @unique
+  clienteId    String?
+  barberId     String?
+  cajaId       String?
+  subtotal     Decimal     @db.Decimal(10, 2)
+  discount     Decimal     @default(0) @db.Decimal(10, 2)
+  tip          Decimal     @default(0) @db.Decimal(10, 2)
+  total        Decimal     @db.Decimal(10, 2)
+  notes        String?
+  /// En una REVERSAL apunta a la venta anulada.
+  reversalOfId String?     @unique
+  voidReason   String?
+  createdById  String
+  createdAt    DateTime    @default(now())
+
+  barberia    Barberia         @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  cita        Cita?            @relation(fields: [citaId], references: [id])
+  cliente     Cliente?         @relation(fields: [clienteId], references: [id])
+  barber      Membresia?       @relation("VentaBarber", fields: [barberId], references: [id])
+  caja        Caja?            @relation(fields: [cajaId], references: [id])
+  reversalOf  Venta?           @relation("Reversal", fields: [reversalOfId], references: [id])
+  reversal    Venta?           @relation("Reversal")
+  items       VentaItem[]
+  pagos       Pago[]
+  movimientos MovimientoCaja[]
+  comisiones  Comision[]
+
+  @@unique([barberiaId, number])
+  @@index([barberiaId, createdAt])
+}
+
+model VentaItem {
+  id          String   @id @default(cuid())
+  barberiaId  String
+  ventaId     String
+  type        ItemType
+  servicioId  String?
+  productoId  String?
+  barberId    String?
+  description String
+  unitPrice   Decimal  @db.Decimal(10, 2)
+  quantity    Int
+  durationMin Int?
+  lineTotal   Decimal  @db.Decimal(10, 2)
+
+  barberia Barberia   @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  venta    Venta      @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  servicio Servicio?  @relation(fields: [servicioId], references: [id])
+  producto Producto?  @relation(fields: [productoId], references: [id])
+  barber   Membresia? @relation(fields: [barberId], references: [id])
+  comision Comision?
+
+  @@index([barberiaId])
+  @@index([ventaId])
+}
+
+model Pago {
+  id         String        @id @default(cuid())
+  barberiaId String
+  ventaId    String
+  method     PaymentMethod
+  amount     Decimal       @db.Decimal(10, 2)
+  reference  String?
+  createdAt  DateTime      @default(now())
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  venta    Venta    @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+
+  @@index([barberiaId])
+  @@index([ventaId])
+}
+
+model Caja {
+  id             String     @id @default(cuid())
+  barberiaId     String
+  status         CajaStatus @default(OPEN)
+  openingAmount  Decimal    @db.Decimal(10, 2)
+  openedById     String
+  openedAt       DateTime   @default(now())
+  closedById     String?
+  closedAt       DateTime?
+  expectedAmount Decimal?   @db.Decimal(10, 2)
+  countedAmount  Decimal?   @db.Decimal(10, 2)
+  difference     Decimal?   @db.Decimal(10, 2)
+  closingNotes   String?
+
+  barberia    Barberia         @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  movimientos MovimientoCaja[]
+  ventas      Venta[]
+  gastos      Gasto[]
+
+  @@index([barberiaId, openedAt])
+}
+
+model MovimientoCaja {
+  id          String           @id @default(cuid())
+  barberiaId  String
+  cajaId      String
+  type        MovimientoType
+  source      MovimientoSource
+  amount      Decimal          @db.Decimal(10, 2)
+  description String
+  ventaId     String?
+  gastoId     String?          @unique
+  createdById String
+  createdAt   DateTime         @default(now())
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  caja     Caja     @relation(fields: [cajaId], references: [id])
+  venta    Venta?   @relation(fields: [ventaId], references: [id])
+  gasto    Gasto?   @relation(fields: [gastoId], references: [id])
+
+  @@index([barberiaId])
+  @@index([cajaId])
+}
+
+model Gasto {
+  id          String        @id @default(cuid())
+  barberiaId  String
+  category    String
+  description String
+  amount      Decimal       @db.Decimal(10, 2)
+  method      PaymentMethod @default(CASH)
+  spentAt     DateTime      @default(now())
+  cajaId      String?
+  createdById String
+  createdAt   DateTime      @default(now())
+  deletedAt   DateTime?
+
+  barberia   Barberia        @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  caja       Caja?           @relation(fields: [cajaId], references: [id])
+  movimiento MovimientoCaja?
+
+  @@index([barberiaId, spentAt])
+}
+
+/// Regla por barbero. servicioId null = regla general; con servicioId = excepción por servicio.
+model ReglaComision {
+  id               String         @id @default(cuid())
+  barberiaId       String
+  barberId         String
+  servicioId       String?
+  type             CommissionType
+  percent          Decimal?       @db.Decimal(5, 2)
+  fixedAmount      Decimal?       @db.Decimal(10, 2)
+  /// Porcentaje aplicado a productos vendidos por el barbero (regla general).
+  productPercent   Decimal?       @db.Decimal(5, 2)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  barberia Barberia  @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barber   Membresia @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  servicio Servicio? @relation(fields: [servicioId], references: [id])
+
+  @@unique([barberId, servicioId])
+  @@index([barberiaId])
+}
+
+model Comision {
+  id           String         @id @default(cuid())
+  barberiaId   String
+  barberId     String
+  ventaId      String
+  ventaItemId  String?        @unique
+  baseAmount   Decimal        @db.Decimal(10, 2)
+  amount       Decimal        @db.Decimal(10, 2)
+  /// Copia de la regla aplicada al momento del cobro.
+  ruleSnapshot Json
+  status       ComisionStatus @default(PENDING)
+  paidAt       DateTime?
+  createdAt    DateTime       @default(now())
+
+  barberia  Barberia   @relation(fields: [barberiaId], references: [id], onDelete: Cascade)
+  barber    Membresia  @relation(fields: [barberId], references: [id])
+  venta     Venta      @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  ventaItem VentaItem? @relation(fields: [ventaItemId], references: [id])
+
+  @@index([barberiaId])
+  @@index([barberId, status])
+}
+
+model RefreshToken {
+  id         String    @id @default(cuid())
+  usuarioId  String
+  barberiaId String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+}

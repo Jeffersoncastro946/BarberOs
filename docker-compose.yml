@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: barberos
+      POSTGRES_PASSWORD: barberos
+      POSTGRES_DB: barberos
+    ports: ['5432:5432']
+    volumes: [db-data:/var/lib/postgresql/data]
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ['1025:1025', '8025:8025']
+volumes:
+  db-data:

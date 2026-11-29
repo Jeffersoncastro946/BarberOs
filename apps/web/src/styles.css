@@ -1,0 +1,179 @@
+@import 'tailwindcss';
+
+/* Fuentes auto-hospedadas (paquete geist), sin Google Fonts. */
+@font-face {
+  font-family: 'Geist';
+  src: url('../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/*
+ * Paleta BarberOS: neutros fríos (tinta / hueso frío) + un solo acento naranja quemado.
+ * El acento se usa SOLO para la acción principal, el estado activo y foco. Nada más.
+ */
+:root {
+  --bg: #f3f4f5;
+  --surface: #fbfbfc;
+  --surface-2: #eceef0;
+  --ink: #15171a;
+  --ink-2: #3d424a;
+  --muted: #5d636c;
+  --line: #dfe2e6;
+  --line-strong: #c9cdd3;
+  --accent: #c2410c;
+  --accent-hover: #a8380a;
+  --accent-ink: #fff7f2;
+  --accent-soft: #fbe9df;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --ok: #1f7a4d;
+  --ok-soft: #e6f4ec;
+  --ring: #c2410c;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0e1013;
+    --surface: #15181c;
+    --surface-2: #1c2025;
+    --ink: #eceef1;
+    --ink-2: #c4c8ce;
+    --muted: #979ea8;
+    --line: #262a31;
+    --line-strong: #343a42;
+    --accent: #ee6a32;
+    --accent-hover: #f47f4b;
+    --accent-ink: #1c0b03;
+    --accent-soft: #2b1a12;
+    --danger: #f2716a;
+    --danger-soft: #2c1615;
+    --ok: #4cc38a;
+    --ok-soft: #12261c;
+    --ring: #ee6a32;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #0e1013;
+  --surface: #15181c;
+  --surface-2: #1c2025;
+  --ink: #eceef1;
+  --ink-2: #c4c8ce;
+  --muted: #979ea8;
+  --line: #262a31;
+  --line-strong: #343a42;
+  --accent: #ee6a32;
+  --accent-hover: #f47f4b;
+  --accent-ink: #1c0b03;
+  --accent-soft: #2b1a12;
+  --danger: #f2716a;
+  --danger-soft: #2c1615;
+  --ok: #4cc38a;
+  --ok-soft: #12261c;
+  --ring: #ee6a32;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-ring: var(--ring);
+
+  /* Un solo sistema de radios: 6px controles, 10px paneles. */
+  --radius-control: 6px;
+  --radius-panel: 10px;
+
+  --animate-rise: rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+    font-feature-settings: 'ss01', 'cv11';
+  }
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Todo monto de dinero: mono con cifras tabulares para que las columnas cuadren. */
+@utility money {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Ticket: solo se imprime el ticket, en blanco y negro, ancho de impresora térmica o carta. */
+@media print {
+  @page {
+    margin: 6mm;
+  }
+  :root {
+    color-scheme: light;
+  }
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+}
