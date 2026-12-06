@@ -1,0 +1,61 @@
+# Render Blueprint: API (Node) + web/landing (sitio estático). Base de datos en Supabase.
+# Uso: Render > New > Blueprint > conectar este repo. Render pide las variables marcadas sync: false.
+#
+# La web llama a /api en su mismo dominio (cookies de sesión same-origin). El sitio estático
+# reenvía /api/* a la API con una regla de reescritura, así el navegador nunca sale del dominio.
+# Si Render le asigna otra URL a la API (nombre ocupado), corrige la regla /api/* de abajo.
+
+services:
+  - type: web
+    name: barberos-api
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: >-
+      corepack enable &&
+      pnpm install --frozen-lockfile --prod=false &&
+      pnpm --filter @barberos/api db:generate &&
+      pnpm --filter @barberos/api build
+    startCommand: pnpm --filter @barberos/api start:prod
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: APP_URL
+        value: https://barberos-web.onrender.com
+      - key: CORS_ORIGIN
+        value: https://barberos-web.onrender.com
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: BOOKING_LINK_SECRET
+        generateValue: true
+      # Sin servidor de correo en la demo: no se envían recordatorios.
+      - key: REMINDERS_ENABLED
+        value: 'false'
+
+  - type: web
+    name: barberos-web
+    runtime: static
+    buildCommand: >-
+      corepack enable &&
+      pnpm install --frozen-lockfile --prod=false &&
+      pnpm --filter @barberos/web build
+    staticPublishPath: apps/web/dist
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://barberos-api.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html

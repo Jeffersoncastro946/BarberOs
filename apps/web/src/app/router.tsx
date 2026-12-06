@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from 'react';
-import { Navigate, createBrowserRouter, type NonIndexRouteObject } from 'react-router-dom';
+import { createBrowserRouter, type NonIndexRouteObject } from 'react-router-dom';
 import { AppShell } from './AppShell';
 import { RedirectIfAuthed, RequireAuth, RequireRole } from './guards';
 import { NotFoundPage } from './NotFoundPage';
@@ -24,7 +24,10 @@ const ownerOnly = (el: ReactNode) => <RequireRole roles={['OWNER']}>{el}</Requir
 const guest = (el: ReactNode) => <RedirectIfAuthed>{el}</RedirectIfAuthed>;
 
 export const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/app" replace /> },
+  {
+    path: '/',
+    ...page(() => import('@/features/landing/LandingPage').then((m) => m.LandingPage)),
+  },
   {
     path: '/login',
     ...page(() => import('@/features/auth/LoginPage').then((m) => m.LoginPage), guest),
