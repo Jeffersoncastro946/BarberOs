@@ -28,9 +28,9 @@ services:
       - key: DIRECT_URL
         sync: false
       - key: APP_URL
-        value: https://barberos-web.onrender.com
+        value: https://barberos-web-yqe5.onrender.com
       - key: CORS_ORIGIN
-        value: https://barberos-web.onrender.com
+        value: https://barberos-web-yqe5.onrender.com
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
@@ -55,7 +55,7 @@ services:
     routes:
       - type: rewrite
         source: /api/*
-        destination: https://barberos-api.onrender.com/api/*
+        destination: https://barberos-api-krh7.onrender.com/api/*
       - type: rewrite
         source: /*
         destination: /index.html
